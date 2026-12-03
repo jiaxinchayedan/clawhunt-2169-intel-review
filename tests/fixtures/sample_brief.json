@@ -1,0 +1,24 @@
+{
+  "briefs": [
+    {
+      "issue_no": "2026-W45",
+      "week_start": "2026-11-02",
+      "status": "draft"
+    }
+  ],
+  "check_items": [
+    {
+      "field": "summary_number",
+      "highlighted_text": "1,234",
+      "source_sentence_idx": 3,
+      "source_sentence": "The fictional figure is 1,234 units.",
+      "result": "ok"
+    }
+  ],
+  "approvals": [
+    {"action": "approve", "comment": "Fictional approval for testing only."}
+  ],
+  "alerts": [
+    {"alert_type": "same_day_high_relevance", "status": "pending"}
+  ]
+}
