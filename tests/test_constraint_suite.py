@@ -1,7 +1,7 @@
 """14 项约束回归，全部在真实 PostgreSQL 16 上执行。
 
 覆盖 3 条编号验收标准中的约束行为，以及 11 条扩展用例：跨组织、软删后
-仍占用、期号格式、四格审批输入、外键与 CHECK 区分、编排唯一性、统一字段、
+软删后释放、期号格式、四格审批输入、外键与 CHECK 区分、编排唯一性、统一字段、
 六组枚举与提醒送达时间。
 """
 
@@ -100,11 +100,25 @@ def test_single_revision_and_expected_constraints_in_catalog(session):
     expected = {
         "ck_intel_approvals_exactly_one_target",
         "ck_intel_briefs_issue_no_format",
-        "uq_intel_briefs_org_issue_no",
-        "uq_intel_brief_items_brief_item",
         "fk_intel_approvals_brief_id_intel_briefs",
     }
     assert expected.issubset(constraints), expected - constraints
+
+    indexes = dict(
+        session.execute(
+            text(
+                "select indexname, indexdef from pg_indexes "
+                "where schemaname = 'public' and indexname like 'uq_intel_%'"
+            )
+        ).all()
+    )
+    unique_indexes = {
+        "uq_intel_briefs_org_issue_no_active",
+        "uq_intel_brief_items_brief_item_active",
+    }
+    assert unique_indexes.issubset(indexes), unique_indexes - set(indexes)
+    for name in unique_indexes:
+        assert "deleted_at IS NULL" in indexes[name], (name, indexes[name])
 
 
 def test_duplicate_issue_no_in_same_org_rejected(session):
@@ -127,18 +141,23 @@ def test_same_issue_no_in_different_org_allowed(session):
     assert session.scalar(select(func.count()).select_from(IntelBrief)) == 2
 
 
-def test_issue_no_remains_reserved_after_soft_delete(session):
-    """承诺口径：唯一性无软删例外，软删后原行仍占用期号。"""
+def test_issue_no_reusable_after_soft_delete(session):
+    """部分唯一索引：软删后释放期号，可重新使用。"""
 
     brief = make_brief(session, issue_no="2026-W45")
     session.commit()
     brief.deleted_at = func.now()
     session.commit()
 
-    session.add(
-        IntelBrief(org_id=ORG_A, issue_no="2026-W45", week_start=date(2026, 11, 9), status="draft")
+    replacement = IntelBrief(
+        org_id=ORG_A, issue_no="2026-W45", week_start=date(2026, 11, 9), status="draft"
     )
-    expect_error(session, "ISSUE_NO_DUPLICATE")
+    session.add(replacement)
+    session.commit()
+
+    active = session.scalars(IntelBrief.active()).all()
+    assert [row.issue_no for row in active] == ["2026-W45"]
+    assert session.scalar(select(func.count()).select_from(IntelBrief)) == 2
 
 
 def test_issue_no_invalid_format_rejected(session):

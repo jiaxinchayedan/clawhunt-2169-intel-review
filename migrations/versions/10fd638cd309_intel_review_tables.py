@@ -58,13 +58,13 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
     sa.CheckConstraint("issue_no ~ '^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$'", name=op.f('ck_intel_briefs_issue_no_format')),
-    sa.PrimaryKeyConstraint('id', name=op.f('pk_intel_briefs')),
-    sa.UniqueConstraint('org_id', 'issue_no', name='uq_intel_briefs_org_issue_no')
+    sa.PrimaryKeyConstraint('id', name=op.f('pk_intel_briefs'))
     )
     op.create_index(op.f('ix_intel_briefs_deleted_at'), 'intel_briefs', ['deleted_at'], unique=False)
     op.create_index(op.f('ix_intel_briefs_org_id'), 'intel_briefs', ['org_id'], unique=False)
     op.create_index(op.f('ix_intel_briefs_site_id'), 'intel_briefs', ['site_id'], unique=False)
     op.create_index('ix_intel_briefs_status_week_start', 'intel_briefs', ['status', 'week_start'], unique=False)
+    op.create_index('uq_intel_briefs_org_issue_no_active', 'intel_briefs', ['org_id', 'issue_no'], unique=True, postgresql_where=sa.text('deleted_at IS NULL'))
     op.create_table('intel_check_items',
     sa.Column('item_id', sa.Uuid(), nullable=False),
     sa.Column('field', sa.Enum('summary_number', 'summary_date', 'deadline', 'publisher', 'published_at', 'condition', name='ck_intel_check_items_field', native_enum=False, create_constraint=True), nullable=False),
@@ -125,10 +125,10 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['brief_id'], ['intel_briefs.id'], name=op.f('fk_intel_brief_items_brief_id_intel_briefs'), ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id', name=op.f('pk_intel_brief_items')),
-    sa.UniqueConstraint('brief_id', 'item_id', name='uq_intel_brief_items_brief_item')
+    sa.PrimaryKeyConstraint('id', name=op.f('pk_intel_brief_items'))
     )
     op.create_index('ix_intel_brief_items_brief_sort', 'intel_brief_items', ['brief_id', 'sort_order'], unique=False)
+    op.create_index('uq_intel_brief_items_brief_item_active', 'intel_brief_items', ['brief_id', 'item_id'], unique=True, postgresql_where=sa.text('deleted_at IS NULL'))
     op.create_index(op.f('ix_intel_brief_items_deleted_at'), 'intel_brief_items', ['deleted_at'], unique=False)
     op.create_index(op.f('ix_intel_brief_items_item_id'), 'intel_brief_items', ['item_id'], unique=False)
     op.create_index(op.f('ix_intel_brief_items_org_id'), 'intel_brief_items', ['org_id'], unique=False)
@@ -142,6 +142,7 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_intel_brief_items_org_id'), table_name='intel_brief_items')
     op.drop_index(op.f('ix_intel_brief_items_item_id'), table_name='intel_brief_items')
     op.drop_index(op.f('ix_intel_brief_items_deleted_at'), table_name='intel_brief_items')
+    op.drop_index('uq_intel_brief_items_brief_item_active', table_name='intel_brief_items', postgresql_where=sa.text('deleted_at IS NULL'))
     op.drop_index('ix_intel_brief_items_brief_sort', table_name='intel_brief_items')
     op.drop_table('intel_brief_items')
     op.drop_index(op.f('ix_intel_approvals_site_id'), table_name='intel_approvals')
@@ -157,6 +158,7 @@ def downgrade() -> None:
     op.drop_index('ix_intel_check_items_item_field', table_name='intel_check_items')
     op.drop_index(op.f('ix_intel_check_items_deleted_at'), table_name='intel_check_items')
     op.drop_table('intel_check_items')
+    op.drop_index('uq_intel_briefs_org_issue_no_active', table_name='intel_briefs', postgresql_where=sa.text('deleted_at IS NULL'))
     op.drop_index('ix_intel_briefs_status_week_start', table_name='intel_briefs')
     op.drop_index(op.f('ix_intel_briefs_site_id'), table_name='intel_briefs')
     op.drop_index(op.f('ix_intel_briefs_org_id'), table_name='intel_briefs')

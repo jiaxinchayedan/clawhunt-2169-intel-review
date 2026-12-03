@@ -7,7 +7,7 @@
 - 五表：`intel_check_items`、`intel_approvals`、`intel_briefs`、`intel_brief_items`、`intel_alerts`
 - 统一字段：`id`、`org_id`、`site_id`、`created_at`、`created_by`、`updated_at`、`deleted_at`
 - 六组枚举由同一 Python Enum 生成数据库 CHECK，并由 Pydantic 复用
-- 唯一性为无条件唯一：软删行仍占用业务键
+- 唯一性为部分唯一：`(org_id, issue_no)` 与 `(brief_id, item_id)` 仅在 `deleted_at IS NULL` 的有效行内唯一，软删后释放
 - 测试数据全部虚构；仓库不含客户名称、真实信息、密钥或生产连接串（`docker-compose.yml` 的 `demo/demo` 仅本地演示）
 
 ## 表关系
@@ -97,7 +97,7 @@ erDiagram
 
 | 字段 | 类型 | 可空 | 说明 |
 |---|---|---|---|
-| `issue_no` | VARCHAR(8) | 否 | 期号，格式 `YYYY-Www`（周 01–53）；`(org_id, issue_no)` 唯一 |
+| `issue_no` | VARCHAR(8) | 否 | 期号，格式 `YYYY-Www`（周 01–53）；`(org_id, issue_no)` 在有效行内唯一 |
 | `week_start` | DATE | 否 | 周起始日期 |
 | `status` | VARCHAR | 否 | `draft / in_review / approved / published / withdrawn`，默认 `draft` |
 | `compiled_at` | TIMESTAMPTZ | 是 | 汇编完成时间 |
@@ -111,7 +111,7 @@ erDiagram
 | `brief_id` | UUID | 否 | `intel_briefs.id`，级联删除 |
 | `item_id` | UUID | 否 | 条目；跨工单 `intel_items`，仅存 UUID |
 | `section` | VARCHAR(64) | 否 | 所属栏目 |
-| `sort_order` | INTEGER | 否 | 排序号；`(brief_id, item_id)` 唯一，改排序不会放宽 |
+| `sort_order` | INTEGER | 否 | 排序号；`(brief_id, item_id)` 在有效行内唯一，改排序不会放宽 |
 
 ### intel_alerts
 
@@ -129,8 +129,8 @@ erDiagram
 |---|---|---|
 | `ck_intel_approvals_exactly_one_target` | CHECK | `item_id` 与 `brief_id` 必须且只能填一个 |
 | `ck_intel_briefs_issue_no_format` | CHECK | 期号必须匹配 `^[0-9]{4}-W(0[1-9]\|[1-4][0-9]\|5[0-3])$` |
-| `uq_intel_briefs_org_issue_no` | UNIQUE | 同一 org 内期号唯一；无条件唯一，软删不回退 |
-| `uq_intel_brief_items_brief_item` | UNIQUE | 同一期同一篇只出现一次；`sort_order` 不参与 |
+| `uq_intel_briefs_org_issue_no_active` | 部分唯一索引 | `(org_id, issue_no) WHERE deleted_at IS NULL`；软删后释放 |
+| `uq_intel_brief_items_brief_item_active` | 部分唯一索引 | `(brief_id, item_id) WHERE deleted_at IS NULL`；软删后释放，`sort_order` 不参与 |
 | `ck_intel_check_items_field` | CHECK（Enum） | 六个核对字段 |
 | `ck_intel_check_items_result` | CHECK（Enum） | 四种核对结果 |
 | `ck_intel_approvals_action` | CHECK（Enum） | `approve / reject` |
@@ -263,7 +263,7 @@ exit=0
 1. 单 revision 与关键约束存在于 `pg_catalog`
 2. 同 org 重复期号被拒
 3. 跨 org 同号允许
-4. 软删后原期号仍被占用
+4. 软删后原期号释放，可重新使用
 5. 期号格式非法被拒（大小写、周 00、周 54 等）
 6. 审批双目标同填被拒
 7. 审批双目标同空被拒
@@ -271,7 +271,7 @@ exit=0
 9. 仅填 brief_id 成功
 10. 不存在的 brief_id 命中外键而非二选一 CHECK
 11. 同一期同一篇重复编排被拒
-12. 改 `sort_order` 不放宽编排唯一
+12. 改 `sort_order` 不放宽编排唯一；软删后同一期同一篇可重新编排
 13. 七字段齐全且 `active()` 过滤软删行
 14. 六组枚举非法值被拒，且已送达必须有 `delivered_at`
 

@@ -28,8 +28,8 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
-    UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -103,7 +103,13 @@ class IntelBrief(UnifiedFieldsMixin, Base):
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
-        UniqueConstraint("org_id", "issue_no", name="uq_intel_briefs_org_issue_no"),
+        Index(
+            "uq_intel_briefs_org_issue_no_active",
+            "org_id",
+            "issue_no",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
         CheckConstraint(
             f"issue_no ~ '{ISSUE_NO_PATTERN}'",
             name="ck_intel_briefs_issue_no_format",
@@ -155,7 +161,13 @@ class IntelBriefItem(UnifiedFieldsMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False)
 
     __table_args__ = (
-        UniqueConstraint("brief_id", "item_id", name="uq_intel_brief_items_brief_item"),
+        Index(
+            "uq_intel_brief_items_brief_item_active",
+            "brief_id",
+            "item_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
         Index("ix_intel_brief_items_brief_sort", "brief_id", "sort_order"),
     )
 
