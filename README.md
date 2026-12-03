@@ -1,14 +1,14 @@
 # 情报简报 · 核对 / 审批 / 期次 / 提醒数据层（五表模型与可逆迁移）
 
 本仓库交付情报简报模块的发布侧数据层：核对记录、审批、期次、期次编排与提醒
-五张 PostgreSQL 表，使用 Python 3.11+ / SQLAlchemy 2 / Alembic / PostgreSQL 16。
+五张 PostgreSQL 表，使用 Python 3.11+（实测 3.13.14）/ SQLAlchemy 2 / Alembic / PostgreSQL 16。
 
 - 单 revision：`migrations/versions/10fd638cd309_intel_review_tables.py`
 - 五表：`intel_check_items`、`intel_approvals`、`intel_briefs`、`intel_brief_items`、`intel_alerts`
 - 统一字段：`id`、`org_id`、`site_id`、`created_at`、`created_by`、`updated_at`、`deleted_at`
 - 六组枚举由同一 Python Enum 生成数据库 CHECK，并由 Pydantic 复用
-- 唯一性按工单原文执行，**不设软删除例外**：软删行仍占用业务键
-- 测试数据全部虚构；仓库不含客户名称、真实信息、密钥或连接串
+- 唯一性为无条件唯一：软删行仍占用业务键
+- 测试数据全部虚构；仓库不含客户名称、真实信息、密钥或生产连接串（`docker-compose.yml` 的 `demo/demo` 仅本地演示）
 
 ## 表关系
 
@@ -65,6 +65,8 @@ erDiagram
         timestamptz delivered_at
     }
 ```
+
+图中 `INTEL_ITEMS` 的引用为逻辑引用（仅 UUID），数据库不建跨表外键。
 
 ## 字段字典
 
@@ -138,6 +140,8 @@ erDiagram
 | `ck_intel_alerts_delivered_at_required` | CHECK | 已送达/已读必须有送达时间 |
 | `ck_intel_check_items_sentence_idx_non_negative` | CHECK | 原句序号不得为负 |
 
+其中 `ck_intel_alerts_delivered_at_required` 与 `ck_intel_check_items_sentence_idx_non_negative` 为本单补充的防御性约束，如与后续业务口径不符可单独移除。
+
 期号规范化在 Pydantic 层完成（`strip().upper()`），但数据库格式 CHECK 独立生效：
 绕过 schema 直接写入 `2026-w45` 仍会被拒绝。
 
@@ -152,7 +156,7 @@ erDiagram
 | `intel_approvals.approver_id` | S2-IAM users | 仅存 UUID；不建跨表外键 |
 | `intel_briefs.approved_by` | S2-IAM users | 仅存 UUID；不建跨表外键 |
 
-桩位于 `app/stubs/__init__.py`，真实网关落地时替换实现即可，调用方无需改动。
+桩位于 `app/stubs/__init__.py`，接入真实网关时替换实现即可。
 本单有两条跨表外键，均指向本单 `intel_briefs.id`：`intel_approvals.brief_id`（`ON DELETE RESTRICT`）
 与 `intel_brief_items.brief_id`（`ON DELETE CASCADE`）；其余跨工单对象只存 UUID，不建外键。
 
@@ -195,7 +199,7 @@ createdb demo_intel_migration
 ```bash
 export TEST_DATABASE_URL="postgresql+psycopg://<user>:<password>@127.0.0.1:5432/demo_intel_test"
 export MIGRATION_DATABASE_URL="postgresql+psycopg://<user>:<password>@127.0.0.1:5432/demo_intel_migration"
-pytest -q
+python -m pytest -q
 ```
 
 - `TEST_DATABASE_URL`：14 项约束回归，每例后清空五表。
@@ -227,12 +231,12 @@ exit=0
 ### 2. 14 项约束回归与其余测试
 
 ```text
-$ pytest -q tests/test_constraint_suite.py tests/test_migrations.py
+$ python -m pytest -q tests/test_constraint_suite.py tests/test_migrations.py
 ...............                                                          [100%]
 15 passed in 7.85s
 exit=0
 
-$ pytest -q
+$ python -m pytest -q
 .......................                                                  [100%]
 23 passed in 7.97s
 exit=0

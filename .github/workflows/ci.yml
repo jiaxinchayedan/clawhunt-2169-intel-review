@@ -43,6 +43,6 @@ jobs:
           alembic downgrade base
           alembic upgrade head
           alembic check
-      - run: pytest -q
+      - run: python -m pytest -q
       - run: python scripts/scan_no_send.py
       - run: python scripts/scan_fictional.py
