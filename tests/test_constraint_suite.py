@@ -65,7 +65,19 @@ def expect_error(session, code: str):
     with pytest.raises(IntegrityError) as raised:
         session.flush()
     translated = translate_integrity_error(raised.value)
+    sqlstate = getattr(raised.value.orig, "sqlstate", None)
     session.rollback()
+
+    # Database-observable judgement: unique violations are 23505, CHECK
+    # violations are 23514, and foreign-key violations are 23503.  HTTP status
+    # codes are only an application mapping and are not asserted here.
+    if code in {"ISSUE_NO_DUPLICATE", "BRIEF_ITEM_DUPLICATE"}:
+        expected_sqlstate = "23505"
+    elif code == "BRIEF_NOT_FOUND":
+        expected_sqlstate = "23503"
+    else:
+        expected_sqlstate = "23514"
+    assert sqlstate == expected_sqlstate, (code, sqlstate, expected_sqlstate)
     assert translated.code == code, translated
     return translated
 
