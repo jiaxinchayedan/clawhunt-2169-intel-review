@@ -1,4 +1,4 @@
-"""Intel processing data layer (four tables, single reversible migration)."""
+"""Intel processing data layer (five tables, single reversible migration)."""
 
 __all__ = ["__version__"]
 

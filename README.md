@@ -153,7 +153,8 @@ erDiagram
 | `intel_briefs.approved_by` | S2-IAM users | 仅存 UUID；不建跨表外键 |
 
 桩位于 `app/stubs/__init__.py`，真实网关落地时替换实现即可，调用方无需改动。
-本单唯一的跨表外键是 `intel_approvals.brief_id → intel_briefs.id`（同单内对象）。
+本单有两条跨表外键，均指向本单 `intel_briefs.id`：`intel_approvals.brief_id`（`ON DELETE RESTRICT`）
+与 `intel_brief_items.brief_id`（`ON DELETE CASCADE`）；其余跨工单对象只存 UUID，不建外键。
 
 ## 安装与运行
 
@@ -176,10 +177,20 @@ alembic upgrade head
 alembic check
 ```
 
-配置与密钥只从环境变量读取；`DATABASE_URL` 缺失时 `app/config.py` 直接报错，
-仓库内没有默认 DSN、密码或令牌。
+配置与密钥只从环境变量读取；`DATABASE_URL` 缺失时 `app/config.py` 直接报错。
+`alembic.ini` 不保存连接串；`migrations/env.py` 从 `DATABASE_URL` 读取并注入迁移环境。
+仓库内无生产连接串或生产密钥；`docker-compose.yml` 的 `demo/demo` 仅为本地演示凭据。
 
 ## 测试
+
+先建两个可丢弃的测试库：
+
+```bash
+createdb demo_intel_test
+createdb demo_intel_migration
+```
+
+然后设置连接串并运行：
 
 ```bash
 export TEST_DATABASE_URL="postgresql+psycopg://<user>:<password>@127.0.0.1:5432/demo_intel_test"
@@ -189,6 +200,7 @@ pytest -q
 
 - `TEST_DATABASE_URL`：14 项约束回归，每例后清空五表。
 - `MIGRATION_DATABASE_URL`：迁移往返；会重建 public schema，必须用可丢弃库。
+- Pydantic Create schema 只描述业务字段；`org_id`、`site_id`、`created_by` 由调用方的租户/鉴权上下文注入。
 
 ## 真实验证记录（2026-12-03，PostgreSQL 16.14 / Python 3.13.14）
 
